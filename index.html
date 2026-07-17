@@ -10,6 +10,7 @@
 <meta name="color-scheme" content="dark">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" type="image/png" href="icon-512.png">
+<link rel="manifest" href="manifest.json">
 <title>Squat Tracker</title>
 <style>
   :root{
@@ -235,6 +236,7 @@
     transition:transform .26s ease,opacity .26s ease;pointer-events:none;z-index:9;
   }
   .toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+  .toast.tap{pointer-events:auto;cursor:pointer;padding:14px 22px}
   :focus-visible{outline:2px solid var(--v1);outline-offset:2px}
 
   @media (prefers-reduced-motion:reduce){
@@ -712,6 +714,51 @@
 
   render();
   setCal(!!state.ui.calOpen);
+
+  /* ---------- service worker ---------- */
+  if("serviceWorker" in navigator){
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("sw.js").then(function(reg){
+
+        function offerUpdate(worker){
+          var el = document.getElementById("toast");
+          el.textContent = "Update ready \u2014 tap to reload";
+          el.classList.add("show","tap");
+          clearTimeout(el._t);
+          el.onclick = function(){
+            el.onclick = null;
+            worker.postMessage("skipWaiting");
+          };
+        }
+
+        /* A new worker was already waiting when we loaded. */
+        if(reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
+
+        /* A new worker showed up while we're running. */
+        reg.addEventListener("updatefound", function(){
+          var nw = reg.installing;
+          if(!nw) return;
+          nw.addEventListener("statechange", function(){
+            if(nw.state === "installed" && navigator.serviceWorker.controller){
+              offerUpdate(nw);
+            }
+          });
+        });
+
+        /* Check for a new version each time the app is reopened. */
+        document.addEventListener("visibilitychange", function(){
+          if(!document.hidden) reg.update().catch(function(){});
+        });
+      }).catch(function(){ /* offline or unsupported — app still works */ });
+
+      var reloading = false;
+      navigator.serviceWorker.addEventListener("controllerchange", function(){
+        if(reloading) return;
+        reloading = true;
+        window.location.reload();
+      });
+    });
+  }
 })();
 </script>
 </body>
